@@ -321,20 +321,8 @@ init_config() {
     fi
 }
 
-# 为域名配置 HTTPS 证书
-setup_cert_for_domain() {
-    local domain="$1"
-    info "正在为 $domain 配置 HTTPS 证书..."
-    remote_exec "certbot --nginx -d $domain --non-interactive --agree-tos --redirect"
-    if [ $? -eq 0 ]; then
-        ok "HTTPS 证书配置成功: $domain"
-    else
-        fail "证书配置失败，请手动执行: certbot --nginx -d $domain"
-    fi
-}
-
-# 为已有 HTTP 代理配置 HTTPS 证书
-setup_cert_existing() {
+# 更新 SSL 证书（统一证书，覆盖所有 HTTP 代理域名）
+update_ssl_cert() {
     check_server
     echo ""
     # 提取所有 HTTP 代理的域名
@@ -358,25 +346,33 @@ for m in re.finditer(r'\[\[proxies\]\]\nname = \"([^\"]+)\"\ntype = \"http\".*?c
         return
     fi
 
-    echo "===== HTTP 代理列表 ====="
+    echo "===== 将为以下域名配置统一证书 ====="
     for i in "${!domains[@]}"; do
-        echo "  $((i+1))) ${names[$i]} -> ${domains[$i]}"
+        echo "  ${names[$i]} -> ${domains[$i]}"
     done
-    echo "  a) 全部配置"
-    echo "  0) 取消"
-    echo "=========================="
-    read -p "选择要配置证书的代理: " choice
+    echo "======================================"
 
-    if [ "$choice" = "0" ]; then
+    # 构建 certbot -d 参数列表
+    local certbot_args=""
+    for domain in "${domains[@]}"; do
+        certbot_args="$certbot_args -d $domain"
+    done
+
+    # 使用第一个域名的根域作为证书名
+    local base_domain=$(echo "${domains[0]}" | sed 's/^[^.]*\.//')
+    certbot_args="-d $base_domain $certbot_args"
+
+    read -p "确认更新？(y/n): " confirm
+    if [ "$confirm" != "y" ]; then
         return
-    elif [ "$choice" = "a" ]; then
-        for domain in "${domains[@]}"; do
-            setup_cert_for_domain "$domain"
-        done
-    elif [ "$choice" -ge 1 ] 2>/dev/null && [ "$choice" -le ${#domains[@]} ]; then
-        setup_cert_for_domain "${domains[$((choice-1))]}"
+    fi
+
+    info "正在更新 SSL 证书..."
+    remote_exec "certbot --nginx $certbot_args --cert-name $base_domain --non-interactive --agree-tos --redirect"
+    if [ $? -eq 0 ]; then
+        ok "SSL 证书更新成功，已覆盖所有 HTTP 代理域名"
     else
-        fail "无效选项"
+        fail "证书更新失败"
     fi
 }
 
@@ -397,9 +393,9 @@ customDomains = ["$domain"]
 EOF
     ok "本地代理已添加: $domain -> 本地:$local_port"
 
-    read -p "是否配置服务器 HTTPS 证书？(y/n): " setup_cert
+    read -p "是否更新 SSL 证书（将新域名加入统一证书）？(y/n): " setup_cert
     if [ "$setup_cert" = "y" ]; then
-        setup_cert_for_domain "$domain"
+        update_ssl_cert
     fi
 
     read -p "是否重启 frpc？(y/n): " do_restart
@@ -496,7 +492,7 @@ server_menu() {
         echo "2) 重启 frps"
         echo "3) 查看 nginx 状态"
         echo "4) 重启 nginx"
-        echo "5) 添加 HTTPS 证书"
+        echo "5) 更新 SSL 证书"
         echo "6) 查看已有证书"
         echo "7) 查看 frps 配置"
         echo "8) 查看 nginx 配置"
@@ -509,10 +505,7 @@ server_menu() {
             2) remote_exec "systemctl restart frps && echo '✅ frps 重启成功'" ;;
             3) remote_exec "systemctl status nginx" ;;
             4) remote_exec "systemctl restart nginx && echo '✅ nginx 重启成功'" ;;
-            5)
-                read -p "输入域名: " domain
-                setup_cert_for_domain "$domain"
-                ;;
+            5) update_ssl_cert ;;
             6) remote_exec "certbot certificates" ;;
             7) remote_exec "cat /etc/frp/frps.toml" ;;
             8) remote_exec "cat /etc/nginx/conf.d/frp.conf" ;;
@@ -542,7 +535,7 @@ while true; do
     echo "8) 更换/迁移服务器"
     echo "9) 一键部署新服务器"
     echo "10) 一键部署本地 frpc"
-    echo "11) 配置 HTTPS 证书"
+    echo "11) 更新 SSL 证书"
     echo "0) 退出"
     echo "========================="
     read -p "选择: " choice
@@ -558,7 +551,7 @@ while true; do
         8) migrate_server ;;
         9) deploy_server ;;
         10) deploy_local ;;
-        11) setup_cert_existing ;;
+        11) update_ssl_cert ;;
         0) exit 0 ;;
         *) echo "无效选项" ;;
     esac

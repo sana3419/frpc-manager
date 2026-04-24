@@ -5,7 +5,7 @@
 ## 功能
 
 - **代理管理**：添加/删除/查看 HTTP/TCP 代理
-- **HTTPS 证书**：通过 certbot 为 HTTP 代理自动配置 Let's Encrypt 证书，支持新建代理时配置或为已有代理补配
+- **SSL 证书管理**：通过 certbot 统一管理 Let's Encrypt 证书，自动收集所有 HTTP 代理域名生成一张证书，新增代理时可一键更新
 - **一键部署**：远程部署 frps + nginx + certbot，本地部署 frpc，均自动配置 systemd 服务
 - **服务器管理**：远程查看/重启 frps、nginx，管理证书和配置
 - **服务器迁移**：更换服务器时自动更新本地配置并可选部署新服务器
@@ -53,7 +53,7 @@ frpc-manager
 8)  更换/迁移服务器
 9)  一键部署新服务器
 10) 一键部署本地 frpc
-11) 配置 HTTPS 证书
+11) 更新 SSL 证书
 0)  退出
 ```
 
@@ -63,7 +63,7 @@ frpc-manager
 2. 选 `9` 一键部署服务器端（frps + nginx + certbot）
 3. 选 `10` 一键部署本地 frpc
 4. 选 `1` 添加 HTTP 代理，输入域名后可自动配置 HTTPS
-5. 选 `11` 为已有代理补配 HTTPS 证书
+5. 选 `11` 更新 SSL 证书（自动覆盖所有 HTTP 代理域名）
 
 ## 依赖
 
